@@ -1,39 +1,45 @@
-const Database = require("better-sqlite3");
-const db = new Database("merit.db");
+const mongoose = require("mongoose");
 
-// Create table
-db.prepare(`
-CREATE TABLE IF NOT EXISTS users (
-  user_id TEXT PRIMARY KEY,
-  points INTEGER DEFAULT 0
-)
-`).run();
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("MongoDB connected"))
+  .catch(err => console.log(err));
 
-function getUser(id) {
-  let user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(id);
+const userSchema = new mongoose.Schema({
+  userId: String,
+  points: { type: Number, default: 0 }
+});
+
+const User = mongoose.model("User", userSchema);
+
+// Get or create user
+async function getUser(id) {
+  let user = await User.findOne({ userId: id });
 
   if (!user) {
-    db.prepare("INSERT INTO users (user_id, points) VALUES (?, 0)").run(id);
-    user = db.prepare("SELECT * FROM users WHERE user_id = ?").get(id);
+    user = await User.create({ userId: id, points: 0 });
   }
 
   return user;
 }
 
-function addPoints(id, amount) {
-  getUser(id);
-  db.prepare("UPDATE users SET points = points + ? WHERE user_id = ?")
-    .run(amount, id);
+async function addPoints(id, amount) {
+  await getUser(id);
+  await User.updateOne(
+    { userId: id },
+    { $inc: { points: amount } }
+  );
 }
 
-function removePoints(id, amount) {
-  getUser(id);
-  db.prepare("UPDATE users SET points = points - ? WHERE user_id = ?")
-    .run(amount, id);
+async function removePoints(id, amount) {
+  await getUser(id);
+  await User.updateOne(
+    { userId: id },
+    { $inc: { points: -amount } }
+  );
 }
 
-function getLeaderboard() {
-  return db.prepare("SELECT * FROM users ORDER BY points DESC LIMIT 10").all();
+async function getLeaderboard() {
+  return await User.find().sort({ points: -1 }).limit(10);
 }
 
 module.exports = {
